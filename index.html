@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La Kaverne de Jynette</title>
+<meta name="claude:search" content="Inventaire du housing de Final Fantasy XIV : catalogue des meubles en français rangés par catégorie, avec quantités par maison, appartement ou servant. On y ajoute ses lieux, on range et déplace les objets, et on compare une liste Teamcraft importée à son stock. Interface sombre aux accents dorés.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>">
+<style>
+:root{
+  --bg:#15131a; --panel:#1f1c26; --panel2:#29252f; --line:#3a3442; --txt:#ece6da; --mut:#a59d92;
+  --or:#d9b26a; --or2:#f0cf8e; --vert:#6fbf8a; --orange:#e0a24f; --rouge:#d9705f; --bleu:#7fa7d9;
+  --r:12px; --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--or2)}
+header{position:sticky;top:0;z-index:20;background:linear-gradient(#1b1822,#1b1822ee);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.barre{display:flex;align-items:center;gap:6px 12px;max-width:1100px;margin:auto;padding:10px 14px;flex-wrap:wrap}
+@media(max-width:719px){nav{margin-left:0;width:100%}nav button{flex:1;padding:7px 6px}h3.cat{top:104px!important}}
+.titre{font-family:Georgia,"Times New Roman",serif;font-size:20px;color:var(--or2);letter-spacing:.3px;white-space:nowrap}
+.titre small{display:block;font:12px var(--font);color:var(--mut)}
+nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto}
+nav button{background:none;border:0;padding:8px 12px;border-radius:999px;color:var(--mut);cursor:pointer;white-space:nowrap}
+nav button.actif{background:var(--panel2);color:var(--or2)}
+main{max-width:1100px;margin:auto;padding:14px 14px 90px}
+.demo{background:#3a2f1a;color:var(--or2);text-align:center;font-size:13px;padding:6px}
+.carte{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.filtres{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.filtres #q,.filtres #f-lieu{grid-column:1/-1}
+@media(min-width:720px){.filtres{grid-template-columns:2fr 1fr 1fr 1fr}.filtres #q,.filtres #f-lieu{grid-column:auto}}
+input[type=search],input[type=text],input[type=number],input[type=url],select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--or)}
+textarea{min-height:150px;resize:vertical}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer}
+.btn:hover{border-color:var(--or)}
+.btn.prim{background:var(--or);border-color:var(--or);color:#1a1510;font-weight:600}
+.btn.danger{color:var(--rouge)}
+.btn.petit{padding:4px 9px;font-size:13px}
+.rangee{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mut{color:var(--mut)} .petit{font-size:13px}
+h2{font-family:Georgia,serif;color:var(--or2);font-weight:normal;margin:4px 0 12px}
+h3.cat{position:sticky;top:58px;z-index:5;background:var(--bg);margin:16px 0 6px;padding:6px 2px;font-size:14px;color:var(--or);border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.liste{display:grid;grid-template-columns:1fr;gap:6px}
+@media(min-width:720px){.liste{grid-template-columns:1fr 1fr}}
+.objet{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;text-align:left;width:100%}
+.objet:hover{border-color:var(--or)}
+.ico{display:inline-block;width:40px;height:40px;border-radius:7px;background-color:#0006;flex:none}
+.objet .nom{flex:1;min-width:0}
+.objet .nom b{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;min-width:28px;text-align:center;border-radius:999px;padding:2px 8px;font-size:13px;background:var(--panel2);color:var(--mut)}
+.badge.ok{background:#25402f;color:var(--vert)} .badge.part{background:#47361d;color:var(--orange)} .badge.non{background:#46241f;color:var(--rouge)} .badge.teindre{background:#1f3047;color:var(--bleu)}
+.pastille{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #0008;vertical-align:-1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px}
+.chip.actif{border-color:var(--or);color:var(--or2);background:#2d2518}
+.vide{padding:30px;text-align:center;color:var(--mut)}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:16px;padding:0;width:min(560px,94vw);max-height:90vh}
+dialog::backdrop{background:#000a}
+.dlg{padding:16px;overflow:auto;max-height:90vh}
+.dlg h2{margin-top:0}
+.lignes{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.ligne{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:10px;padding:7px 9px;flex-wrap:wrap}
+.ligne .q{display:flex;align-items:center;gap:4px}
+.ligne .q button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.ligne .q span{min-width:26px;text-align:center;font-weight:600}
+.form{display:grid;gap:8px;margin-top:8px}
+.form label{font-size:13px;color:var(--mut)}
+.lieu{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap}
+.pl{display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:9px 10px}
+.pl.ok{border-left-color:var(--vert)} .pl.part{border-left-color:var(--orange)} .pl.non{border-left-color:var(--rouge)} .pl.teindre{border-left-color:var(--bleu)}
+.pl-c{flex:1;min-width:0}
+.pl.fait{opacity:.55} .pl.fait b{text-decoration:line-through}
+.recup{display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:6px 10px;border-radius:999px;background:var(--panel2);cursor:pointer;font-size:14px}
+.recup input{width:20px;height:20px;accent-color:var(--or)} .pl a{text-decoration:none;color:var(--txt)}
+.ou{display:inline-block;background:var(--panel2);border-radius:999px;padding:2px 8px;margin:2px 4px 0 0}
+.lieu .em{font-size:24px;width:38px;text-align:center}
+.grille{display:grid;gap:8px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--mut);font-weight:500}
+td.n{text-align:center}
+.resume{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.resume div{background:var(--panel2);border-radius:10px;padding:6px 10px}
+.resume .petit{font-size:12px}
+.resume b{display:block;font-size:18px;color:var(--or2)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--or);color:#1a1510;padding:9px 16px;border-radius:999px;font-weight:600;z-index:100;box-shadow:0 6px 20px #0008}
+.connexion{max-width:420px;margin:12vh auto;text-align:center}
+.connexion .titre{font-size:28px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div id="app"><p class="vide">Chargement…</p></div>
+<dialog id="dlg"><div class="dlg" id="dlgc"></div></dialog>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

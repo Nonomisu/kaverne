@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autorise() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['corentin.gueant@gmail.com', 'jynette.sia@gmail.com'];
+    }
+    match /{collection}/{doc} {
+      allow read, write: if autorise()
+        && collection in ['lieux', 'stock', 'projets', 'reglages'];
+    }
+  }
+}

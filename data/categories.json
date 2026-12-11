@@ -1,0 +1,142 @@
+[
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Décoration de façade",
+  "nombre": 15,
+  "teignables": 6
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Décoration de toit",
+  "nombre": 15,
+  "teignables": 5
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Élément de façade",
+  "nombre": 102,
+  "teignables": 95
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Fenêtre",
+  "nombre": 15,
+  "teignables": 0
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Muret",
+  "nombre": 18,
+  "teignables": 13
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Panneau",
+  "nombre": 15,
+  "teignables": 0
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Porte",
+  "nombre": 15,
+  "teignables": 12
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Aménagement",
+  "categorie": "Toit",
+  "nombre": 45,
+  "teignables": 45
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Mobilier",
+  "categorie": "Employés de maison",
+  "nombre": 1,
+  "teignables": 0
+ },
+ {
+  "zone": "Extérieur",
+  "groupe": "Mobilier",
+  "categorie": "Meuble de jardin",
+  "nombre": 378,
+  "teignables": 113
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Aménagement",
+  "categorie": "Luminaire",
+  "nombre": 57,
+  "teignables": 0
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Aménagement",
+  "categorie": "Sol",
+  "nombre": 57,
+  "teignables": 0
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Aménagement",
+  "categorie": "Tapisserie",
+  "nombre": 66,
+  "teignables": 0
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Employés de maison",
+  "nombre": 37,
+  "teignables": 0
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Meuble",
+  "nombre": 444,
+  "teignables": 183
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Mobilier de table",
+  "nombre": 649,
+  "teignables": 162
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Mobilier mural",
+  "nombre": 369,
+  "teignables": 86
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Peinture",
+  "nombre": 364,
+  "teignables": 0
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Table",
+  "nombre": 182,
+  "teignables": 122
+ },
+ {
+  "zone": "Intérieur",
+  "groupe": "Mobilier",
+  "categorie": "Tapis",
+  "nombre": 52,
+  "teignables": 12
+ }
+]

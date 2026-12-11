@@ -1,0 +1,7 @@
+{
+  "name": "kaverne-outils",
+  "private": true,
+  "type": "module",
+  "description": "Scripts de mise à jour du catalogue de La Kaverne de Jynette",
+  "dependencies": { "sharp": "^0.33.5" }
+}
