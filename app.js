@@ -554,6 +554,34 @@ document.addEventListener("drop", (e) => {
 });
 $dlg.addEventListener("close", () => { delete $dlg.dataset.objet; });
 
+// ---------- Détection des mises à jour du site ----------
+let BUILD = null, alerteMaj = false;
+const lireJson = (f) => fetch(new URL(`${f}?t=${Date.now()}`, new URL(".", import.meta.url)), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+async function verifierMaj() {
+  if (alerteMaj || document.hidden) return;
+  const [b, v] = await Promise.all([lireJson("build.json"), lireJson("data/version.json")]);
+  const siteChange = b && BUILD && b.build !== BUILD.build;
+  const catChange = v && VERSION.importeLe && v.importeLe !== VERSION.importeLe;
+  if (!siteChange && !catChange) return;
+  alerteMaj = true;
+  const d = document.createElement("div");
+  d.className = "maj";
+  d.innerHTML = `<span>✨ ${catChange && !siteChange ? "De nouveaux meubles sont arrivés dans le catalogue" : "Une nouvelle version de La Kaverne est disponible"}</span>
+    <button class="btn prim" id="maj-ok">Recharger</button><button class="btn petit" id="maj-plus-tard">Plus tard</button>`;
+  document.body.appendChild(d);
+  d.querySelector("#maj-plus-tard").onclick = () => { d.remove(); setTimeout(() => (alerteMaj = false), 30 * 60 * 1000); };
+  d.querySelector("#maj-ok").onclick = async () => {
+    d.querySelector("#maj-ok").textContent = "Rechargement…";
+    // Force le navigateur à reprendre les fichiers du site plutôt que sa copie en cache
+    const base = new URL(".", import.meta.url);
+    await Promise.all(["index.html", "app.js", "store.js", "projets.js", "config.js", "data/meubles.json", "data/teintures.json", "data/version.json", "data/icones.json"]
+      .map((f) => fetch(new URL(f, base), { cache: "reload" }).catch(() => {})));
+    location.reload();
+  };
+}
+setInterval(verifierMaj, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) verifierMaj(); });
+
 // ---------- Démarrage ----------
 function donneesDemo() {
   const trouve = (n) => MEUBLES.find((m) => m.nom.startsWith(n))?.id;
@@ -572,6 +600,7 @@ function donneesDemo() {
   const base = new URL(".", import.meta.url);
   const [m, t, v, sp] = await Promise.all(["meubles", "teintures", "version", "icones"].map((f) => fetch(new URL(`data/${f}.json`, base)).then((r) => r.json())));
   SPR = sp;
+  lireJson("build.json").then((b) => (BUILD = b));
   const oz = { "Intérieur": 0, "Extérieur": 1 }, og = { "Mobilier": 0, "Aménagement": 1 };
   const emp = (x) => (x.categorie === "Employés de maison" ? 1 : 0);
   MEUBLES = m.sort((a, b) => oz[a.zone] - oz[b.zone] || og[a.groupe] - og[b.groupe] || emp(a) - emp(b) ||
