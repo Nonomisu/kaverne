@@ -3,5 +3,8 @@
   "private": true,
   "type": "module",
   "description": "Scripts de mise à jour du catalogue de La Kaverne de Jynette",
-  "dependencies": { "sharp": "^0.33.5" }
+  "dependencies": {
+    "sharp": "^0.33.5",
+    "firebase-admin": "^13.0.0"
+  }
 }
