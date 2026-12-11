@@ -194,6 +194,7 @@ function vueLieux() {
         <div class="mut petit">${esc(TYPES[l.type]?.label ?? "")}${l.monde ? " · " + esc(l.monde) : ""}${l.notes ? " · " + esc(l.notes) : ""}</div>
         <div class="petit">${tot} objet${tot > 1 ? "s" : ""} · ${new Set(st.map((s) => s.objetId)).size} différent${st.length > 1 ? "s" : ""}</div></div>
       <div class="rangee"><button class="btn petit" data-act="voir-lieu" data-id="${l.id}">Contenu</button>
+      <button class="btn petit" data-act="lieu-import" data-id="${l.id}">Importer</button>
       <button class="btn petit" data-act="lieu-edit" data-id="${l.id}">Modifier</button>
       <button class="btn petit danger" data-act="lieu-suppr" data-id="${l.id}">Retirer</button></div></div>`;
   }).join("")}</div>` : `<div class="vide carte">Aucun lieu pour l'instant. Ajoute tes maisons, appartements, chambres et servants.</div>`}`;
@@ -322,12 +323,17 @@ function ouvrirRanger(pid) {
   if (!$dlg.open) $dlg.showModal();
 }
 let IMPORT = null, IMPORT_TEXTE = "";
-function ouvrirImport() {
-  IMPORT = null; IMPORT_TEXTE = "";
-  $dlgc.innerHTML = `<h2>Importer une liste</h2>
-    <p class="mut petit">Formats acceptés : export MakePlace (.txt ou .json, avec les teintures) et liste Teamcraft copiée en texte. Une ligne par objet, du type « Armoire uldienne: 2 » ou « 2x Armoire uldienne ».</p>
-    <div class="form"><label>Nom du projet</label><input type="text" id="i-nom" placeholder="ex. Appartement de Khubunjin">
-    <label>Lieu du projet</label><select id="i-lieu"><option value="">Aucun pour l'instant</option>${triLieux().map((l) => `<option value="${l.id}">${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>
+let IMPORT_LIEU = null;
+function ouvrirImport(lieuId = null) {
+  IMPORT = null; IMPORT_TEXTE = ""; IMPORT_LIEU = lieuId;
+  const lieu = lieuId && DATA.lieux.find((l) => l.id === lieuId);
+  $dlgc.innerHTML = `<h2>${lieu ? `Importer le contenu de « ${esc(lieu.nom)} »` : "Importer une liste"}</h2>
+    <p class="mut petit">${lieu ? "Le plus simple : l'export MakePlace de ce logement (.txt ou .json), avec les teintures. Tu peux aussi coller une liste tapée à la main, une ligne par objet : « Armoire uldienne: 2 » ou « 2x Armoire uldienne »." : "Formats acceptés : export MakePlace (.txt ou .json, avec les teintures) et liste Teamcraft copiée en texte. Une ligne par objet, du type « Armoire uldienne: 2 » ou « 2x Armoire uldienne »."}</p>
+    <div class="form">${lieu ? `
+    <label><input type="radio" name="i-mode" value="ajouter" checked> Ajouter au contenu actuel</label>
+    <label><input type="radio" name="i-mode" value="remplacer"> Remplacer tout le contenu actuel du lieu</label>
+    <input type="hidden" id="i-nom"><input type="hidden" id="i-lieu" value="${lieuId}">` : `<label>Nom du projet</label><input type="text" id="i-nom" placeholder="ex. Appartement de Khubunjin">
+    <label>Lieu du projet</label><select id="i-lieu"><option value="">Aucun pour l'instant</option>${triLieux().map((l) => `<option value="${l.id}">${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>`}
     <label>Liste : glisse un fichier ici, colle le texte, ou <label for="i-fichier" style="color:var(--or2);text-decoration:underline;cursor:pointer">choisis un fichier</label></label>
     <input type="file" id="i-fichier" accept=".txt,.json,.csv,text/plain,application/json" style="display:none">
     <textarea id="i-texte" placeholder="Aqueduc en acajou (Teinture marron écorce): 8&#10;Cloison royale: 2&#10;2x Armoire uldienne"></textarea>
@@ -352,7 +358,7 @@ function rendreImport() {
     <datalist id="dl-noms">${MEUBLES.map((m) => `<option value="${esc(m.nom)}">`).join("")}</datalist>
     <div class="lignes">${r.inconnus.map((u, i) => `<div class="ligne"><span style="flex:1;min-width:120px">${esc(u.texte)} <span class="mut">×${u.quantite}</span></span>
       <input type="text" list="dl-noms" data-inc="${i}" placeholder="Objet correspondant…" style="flex:2;min-width:160px"></div>`).join("")}</div>` : ""}
-    <button class="btn prim" data-act="import-ok" style="margin-top:8px">Créer le projet</button></div>`;
+    <button class="btn prim" data-act="import-ok" style="margin-top:8px">${IMPORT_LIEU ? "Ranger dans ce lieu" : "Créer le projet"}</button></div>`;
 }
 async function chargerFichier(f) {
   if (!f) return;
@@ -446,6 +452,7 @@ async function action(e) {
         $dlg.close(); toast("Lieu retiré ✓"); break;
       }
       case "import": ouvrirImport(); break;
+      case "lieu-import": ouvrirImport(id); break;
       case "import-analyse": {
         const ta = document.getElementById("i-texte");
         if (!ta.dataset.fichier) IMPORT_TEXTE = ta.value;
@@ -463,6 +470,20 @@ async function action(e) {
           } else ignores.push(u.texte);
         });
         if (!lignes.length) { toast("Aucun objet de housing reconnu"); return; }
+        if (IMPORT_LIEU) {
+          const lid = IMPORT_LIEU, remplacer = document.querySelector("input[name=i-mode]:checked")?.value === "remplacer";
+          const qte = new Map();
+          if (!remplacer) for (const st of DATA.stock.filter((x) => x.lieuId === lid)) qte.set(st.id, st.quantite);
+          for (const l of lignes) { const k = stockId(l.objetId, lid, l.teinture); qte.set(k, (qte.get(k) || 0) + l.quantite); }
+          const ops = [];
+          if (remplacer) for (const st of DATA.stock.filter((x) => x.lieuId === lid && !qte.has(x.id))) ops.push({ op: "delete", col: "stock", id: st.id });
+          for (const [k, q] of qte) {
+            const [o, , te] = k.split("_");
+            ops.push({ op: "set", col: "stock", id: k, data: { objetId: +o, lieuId: lid, teinture: +te, quantite: q } });
+          }
+          await ecrire(ops); $dlg.close();
+          toast(`${lignes.reduce((a, l) => a + l.quantite, 0)} objets rangés dans ${lieuNom(lid)} ✓`); break;
+        }
         const pid = nouvelId();
         await ecrire([{ op: "set", col: "projets", id: pid, data: { nom, lignes, ignores, source: IMPORT.format, lieuId: document.getElementById("i-lieu").value || null, cree: Date.now() } }]);
         $dlg.close(); ui.projet = pid; ui.onglet = "projets"; rendre(); break;
