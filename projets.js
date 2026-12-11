@@ -138,7 +138,7 @@ export function lienTeamcraft(lignes, teintures) {
 // Range les meubles d'un projet dans un lieu.
 // Pour chaque ligne : ce qui est déjà sur place avec la bonne teinture, puis la même teinture ailleurs (déplacé),
 // puis sans teinture ou d'une autre teinture (sur place d'abord, puis ailleurs) qu'on reteint, puis le reste ajouté.
-export function planRangement(projet, stock, dest, ajouterManquants) {
+export function planRangement(projet, stock, dest, ajouterManquants, retirerVers = null) {
   const cle = (o, l, t) => `${o}_${l}_${t || 0}`;
   const copie = new Map(stock.filter((s) => s.quantite > 0).map((s) => [s.id, { ...s, teinture: s.teinture || 0 }]));
   const prendre = (s, q) => { s.quantite -= q; };
@@ -147,7 +147,17 @@ export function planRangement(projet, stock, dest, ajouterManquants) {
     const ex = copie.get(k);
     if (ex) ex.quantite += q; else copie.set(k, { id: k, objetId: o, lieuId: dest, teinture: t, quantite: q });
   };
-  const bilan = { surPlace: 0, deplaces: 0, teints: 0, ajoutes: 0, manquants: 0 };
+  const bilan = { surPlace: 0, deplaces: 0, teints: 0, ajoutes: 0, manquants: 0, retires: 0 };
+  // D'abord, les objets à retirer quittent le lieu (vers un autre lieu choisi)
+  if (retirerVers && retirerVers !== dest) {
+    for (const r of aRetirer(projet, stock, dest)) {
+      const s = copie.get(r.id); if (!s) continue;
+      s.quantite -= r.quantite;
+      const k = cle(r.objetId, retirerVers, r.teinture), ex = copie.get(k);
+      if (ex) ex.quantite += r.quantite; else copie.set(k, { id: k, objetId: r.objetId, lieuId: retirerVers, teinture: r.teinture, quantite: r.quantite });
+      bilan.retires += r.quantite;
+    }
+  }
   const reserve = new Map(); // quantités déjà comptées sur place (par clé) pour d'autres lignes
   for (const l of projet.lignes) {
     const o = l.objetId, t = l.teinture || 0;
@@ -196,4 +206,31 @@ export function lienTeamcraftTout(projet, teintures) {
   }
   const s = [...items].map(([id, q]) => `${id},null,${q}`).join(";");
   return s ? "https://ffxivteamcraft.com/import/" + btoa(s) : "";
+}
+
+// Objets présents dans le lieu du projet mais dont le projet n'a pas besoin.
+// Le projet « consomme » d'abord ce qui est sur place avec la bonne teinture, puis ce qui est sur place d'une autre teinte (à reteindre) ;
+// le reste du lieu est à retirer.
+export function aRetirer(projet, stock, lieuId) {
+  if (!lieuId) return [];
+  const besoin = new Map(); // objet -> Map(teinture -> qté)
+  for (const l of projet.lignes) {
+    if (!besoin.has(l.objetId)) besoin.set(l.objetId, new Map());
+    const m = besoin.get(l.objetId); m.set(l.teinture || 0, (m.get(l.teinture || 0) || 0) + l.quantite);
+  }
+  const surPlace = stock.filter((s) => s.lieuId === lieuId && s.quantite > 0).map((s) => ({ ...s, teinture: s.teinture || 0, reste: s.quantite }));
+  for (const [o, parTeinte] of besoin) {
+    const ici = surPlace.filter((s) => s.objetId === o);
+    let resteBesoin = 0;
+    for (const [te, q] of parTeinte) {
+      const s = ici.find((x) => x.teinture === te);
+      const pris = Math.min(q, s?.reste || 0);
+      if (s) s.reste -= pris;
+      resteBesoin += q - pris;
+    }
+    for (const s of ici.sort((a, b) => (a.teinture === 0 ? -1 : 0) - (b.teinture === 0 ? -1 : 0))) {
+      const pris = Math.min(resteBesoin, s.reste); s.reste -= pris; resteBesoin -= pris;
+    }
+  }
+  return surPlace.filter((s) => s.reste > 0).map((s) => ({ id: s.id, objetId: s.objetId, teinture: s.teinture, quantite: s.reste }));
 }

@@ -1,5 +1,5 @@
 import { demarrer, connexion, deconnexion, onData, ecrire, modeDemo, nouvelId } from "./store.js";
-import { norm, lireFichier, analyser, comparer, statistiques, lienTeamcraft, lienTeamcraftTout, planRangement } from "./projets.js";
+import { norm, lireFichier, analyser, comparer, statistiques, lienTeamcraft, lienTeamcraftTout, planRangement, aRetirer } from "./projets.js";
 
 let SPR = { carte: {}, colonnes: 20 };
 function ico(p, px = 40) {
@@ -274,6 +274,9 @@ function vueProjet(id) {
     r.recupere = r.aRecuperer && !!recup[r.cle];
   }
   const nbRecup = toutes.filter((r) => r.aRecuperer).length, nbFait = toutes.filter((r) => r.recupere).length;
+  const retirer = aRetirer(p, DATA.stock, p.lieuId);
+  const retires = p.retires || {};
+  const nbRetirer = retirer.length, nbRetire = retirer.filter((r) => retires[r.id]).length;
   const filtre = ui.filtreProjet || "tout";
   let rows = filtre === "recup" ? toutes.filter((r) => r.aRecuperer && !r.recupere)
     : filtre === "manque" ? toutes.filter((r) => r.manque || r.aTeindre) : toutes;
@@ -286,7 +289,7 @@ function vueProjet(id) {
     <select data-act="projet-lieu" data-id="${p.id}" style="width:auto;flex:1;max-width:320px"><option value="">Aucun</option>${triLieux().map((l) => `<option value="${l.id}" ${l.id === p.lieuId ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select></div>
   <div class="resume"><div><b>${st.besoin}</b><span class="mut petit">nécessaires</span></div><div><b style="color:var(--vert)">${st.ok}</b><span class="mut petit">prêts</span></div>${st.teindre ? `<div><b style="color:var(--bleu)">${st.teindre}</b><span class="mut petit">à teindre</span></div>` : ""}<div><b style="color:${st.manque ? "var(--rouge)" : "var(--vert)"}">${st.manque}</b><span class="mut petit">manquants</span></div>${nbRecup ? `<div><b style="color:var(--or2)">${nbFait}/${nbRecup}</b><span class="mut petit">récupérés</span></div>` : ""}</div>
   <div class="rangee" style="margin-bottom:10px">
-    ${[["tout", "Tout"], ["recup", `À récupérer (${nbRecup - nbFait})`], ["manque", "Manquants / à teindre"]].map(([v, l]) => `<button class="chip ${filtre === v ? "actif" : ""}" data-act="filtre-projet" data-v="${v}">${l}</button>`).join("")}
+    ${[["tout", "Tout"], ["recup", `À récupérer (${nbRecup - nbFait})`], ["manque", "Manquants / à teindre"], ...(nbRetirer ? [["retirer", `À retirer (${nbRetirer - nbRetire})`]] : [])].map(([v, l]) => `<button class="chip ${filtre === v ? "actif" : ""}" data-act="filtre-projet" data-v="${v}">${l}</button>`).join("")}
     ${lien ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${lien}">Envoyer ce qui manque vers Teamcraft ↗</a>` : ""}
     <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${lienTeamcraftTout(p, T_PAR_ID)}">Envoyer tout le projet ↗</a>
     <button class="btn" data-act="ranger" data-id="${p.id}">📦 ${p.lieuId ? `Ranger dans ${esc(lieuNom(p.lieuId))}…` : "Ranger dans un lieu…"}</button>
@@ -295,7 +298,7 @@ function vueProjet(id) {
   ${p.rangeLe && p.lieuId ? `<p class="petit" style="margin:-4px 0 10px">✓ Rangé dans ${lieuEm(p.lieuId)} <b>${esc(lieuNom(p.lieuId))}</b> le ${new Date(p.rangeLe).toLocaleDateString("fr")}</p>` : ""}
   <p class="mut petit" style="margin:-4px 0 10px">${lien ? "« Ce qui manque » : meubles manquants et teintures nécessaires. " : ""}« Tout le projet » : tous les meubles et toutes leurs teintures ; tu coches dans Teamcraft ce que tu as déjà.</p>
   ${p.ignores?.length ? `<div class="mut petit" style="margin-bottom:8px">Ignoré à l'import : ${p.ignores.map(esc).join(", ")}</div>` : ""}
-  <div class="lignes">${rows.map((r) => {
+  ${filtre === "retirer" ? "" : `<div class="lignes">${rows.map((r) => {
     const m = PAR_ID.get(r.objetId);
     const badge = r.etat === "ok" ? "complet ✓" : r.etat === "teindre" ? `${r.aTeindre} à teindre` : `manque ${r.manque}`;
     return `<div class="pl ${r.etat}${r.recupere ? " fait" : ""}">
@@ -313,14 +316,29 @@ function vueProjet(id) {
         ${r.aRecuperer ? `<label class="recup"><input type="checkbox" data-act="recup" data-p="${p.id}" data-k="${r.cle}" ${r.recupere ? "checked" : ""}> ${r.recupere ? "Récupéré ✓" : "Récupéré ?"}</label>` : ""}
       </div></div>`;
   }).join("")}
-    ${rows.length ? "" : `<div class="vide carte">Tout est prêt 🎉</div>`}</div>`;
+    ${rows.length ? "" : `<div class="vide carte">Tout est prêt 🎉</div>`}</div>`}
+  ${nbRetirer && (filtre === "tout" || filtre === "retirer") ? `
+  <h3 style="margin:18px 0 4px;color:var(--or2);font-weight:normal;font-family:Georgia,serif">À retirer de ${lieuEm(p.lieuId)} ${esc(lieuNom(p.lieuId))} <span class="mut petit">(${nbRetire}/${nbRetirer} retirés)</span></h3>
+  <p class="mut petit" style="margin:0 0 8px">Objets actuellement dans ce lieu qui ne font pas partie du projet. Le bouton « Ranger » peut les envoyer dans un autre lieu.</p>
+  <div class="lignes">${retirer.filter((r) => filtre === "tout" || !retires[r.id]).map((r) => {
+    const m = PAR_ID.get(r.objetId), fait = !!retires[r.id];
+    return `<div class="pl retirer${fait ? " fait" : ""}">${ico(m?.icone)}<div class="pl-c">
+      <a href="#" data-act="objet" data-id="${r.objetId}"><b>${esc(m?.nom ?? "Objet inconnu")}</b></a>
+      ${m?.teignable ? `<div>${teinteHtml(r.teinture)}</div>` : ""}
+      <div class="rangee petit" style="margin-top:4px"><span class="badge retirer">retirer ×${r.quantite}</span>
+      <label class="recup" style="margin:0"><input type="checkbox" data-act="retire" data-p="${p.id}" data-k="${r.id}" ${fait ? "checked" : ""}> ${fait ? "Retiré ✓" : "Retiré ?"}</label></div>
+    </div></div>`;
+  }).join("")}</div>` : ""}`;
 }
 function ouvrirRanger(pid) {
   const p = DATA.projets.find((x) => x.id === pid); if (!p) return;
   if (!DATA.lieux.length) { toast("Crée d'abord un lieu dans l'onglet « Lieux »"); return; }
   const dest = document.getElementById("r-lieu")?.value || p.lieuId || triLieux()[0].id;
   const ajout = document.getElementById("r-ajout") ? document.getElementById("r-ajout").checked : true;
-  const { bilan } = planRangement(p, DATA.stock, dest, ajout);
+  const nbRet = aRetirer(p, DATA.stock, dest).reduce((x, r) => x + r.quantite, 0);
+  const selRet = document.getElementById("r-retrait");
+  const versRet = selRet ? selRet.value : (p.retraitVers || "");
+  const { bilan } = planRangement(p, DATA.stock, dest, ajout, versRet || null);
   const total = p.lignes.reduce((a, l) => a + l.quantite, 0);
   const ligne = (n, txt, coul) => n ? `<div class="ligne"><b style="min-width:34px;color:${coul}">${n}</b><span>${txt}</span></div>` : "";
   $dlgc.innerHTML = `<h2>Ranger « ${esc(p.nom)} »</h2>
@@ -328,6 +346,8 @@ function ouvrirRanger(pid) {
     <div class="form"><label>Lieu où les meubles sont posés${p.lieuId ? "" : " (il deviendra le lieu du projet)"}</label>
       <select id="r-lieu" data-act="r-maj">${triLieux().map((l) => `<option value="${l.id}" ${l.id === dest ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>
       <label class="petit" style="color:var(--txt)"><input type="checkbox" id="r-ajout" data-act="r-maj" ${ajout ? "checked" : ""}> Ajouter aussi les meubles qui manquaient (achetés ou fabriqués depuis)</label>
+      ${nbRet ? `<label>${nbRet} objet${nbRet > 1 ? "s" : ""} de ce lieu ne font pas partie du projet. Les déplacer vers :</label>
+      <select id="r-retrait" data-act="r-maj"><option value="">Ne pas les déplacer (laisser dans le lieu)</option>${triLieux().filter((l) => l.id !== dest).map((l) => `<option value="${l.id}" ${l.id === versRet ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>` : ""}
     </div>
     <div class="lignes" style="margin-top:12px">
       ${ligne(bilan.surPlace, "déjà sur place, rien à changer", "var(--vert)")}
@@ -335,6 +355,7 @@ function ouvrirRanger(pid) {
       ${ligne(bilan.teints, "teints ou reteints (pris parmi tes meubles d'une autre teinte)", "var(--bleu)")}
       ${ligne(bilan.ajoutes, "ajoutés au stock", "var(--or2)")}
       ${ligne(bilan.manquants, "manquants, laissés de côté", "var(--rouge)")}
+      ${ligne(bilan.retires, "retirés du lieu et rangés ailleurs", "#c39be0")}
     </div>
     <div class="rangee" style="margin-top:12px"><button class="btn prim" data-act="ranger-ok" data-id="${pid}">Ranger</button><button class="btn" data-act="fermer">Annuler</button></div>`;
   if (!$dlg.open) $dlg.showModal();
@@ -516,8 +537,9 @@ async function action(e) {
       case "ranger-ok": {
         const p = DATA.projets.find((x) => x.id === id);
         const dest = document.getElementById("r-lieu").value;
-        const { ops, bilan } = planRangement(p, DATA.stock, dest, document.getElementById("r-ajout").checked);
-        ops.push({ op: "update", col: "projets", id, data: { lieuId: dest, rangeLe: Date.now() } });
+        const vers = document.getElementById("r-retrait")?.value || null;
+        const { ops, bilan } = planRangement(p, DATA.stock, dest, document.getElementById("r-ajout").checked, vers);
+        ops.push({ op: "update", col: "projets", id, data: { lieuId: dest, rangeLe: Date.now(), retraitVers: vers || null, ...(vers ? { retires: {} } : {}) } });
         await ecrire(ops); $dlg.close();
         toast(`Rangé ✓ ${bilan.deplaces + bilan.teints + bilan.ajoutes} meubles mis à jour`); break;
       }
@@ -544,6 +566,12 @@ document.addEventListener("change", async (e) => {
   if (t.id === "f-lieu") { ui.lieu = t.value; ui.limite = 300; rendre(); }
   else if (t.id === "f-zone") { ui.zone = t.value; ui.categorie = ""; rendre(); }
   else if (t.id === "f-cat") { ui.categorie = t.value; rendre(); }
+  else if (t.dataset.act === "retire") {
+    const p = DATA.projets.find((x) => x.id === t.dataset.p);
+    const retires = { ...(p.retires || {}) };
+    if (t.checked) retires[t.dataset.k] = true; else delete retires[t.dataset.k];
+    await ecrire([{ op: "update", col: "projets", id: p.id, data: { retires } }]);
+  }
   else if (t.dataset.act === "recup") {
     const p = DATA.projets.find((x) => x.id === t.dataset.p);
     const recup = { ...(p.recup || {}) };
