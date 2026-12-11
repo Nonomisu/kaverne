@@ -22,7 +22,7 @@ const $dlgc = document.getElementById("dlgc");
 let MEUBLES = [], PAR_ID = new Map(), TEINTURES = [], T_PAR_ID = new Map(), VERSION = {};
 let DATA = { lieux: [], stock: [], projets: [], reglages: [] };
 let user = null;
-let ui = { onglet: "catalogue", q: "", zone: "", groupe: "", categorie: "", lieu: "", limite: 300, projet: null, manquants: false };
+let ui = { ouvert: new Map(), ouvertFiltre: new Map(), onglet: "catalogue", q: "", zone: "", groupe: "", categorie: "", lieu: "", limite: 300, projet: null, manquants: false };
 
 // ---------- Utilitaires ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -78,6 +78,8 @@ function ecranConnexion() {
 }
 
 // ---------- Catalogue ----------
+function sauverPlis() { try { localStorage.setItem("kaverne-plis", JSON.stringify([...ui.ouvert])); } catch {} }
+try { ui.ouvert = new Map(JSON.parse(localStorage.getItem("kaverne-plis") || "[]")); } catch {}
 function filtrer() {
   const q = norm(ui.q);
   return MEUBLES.filter((m) => {
@@ -114,24 +116,39 @@ function vueCatalogue() {
      <div style="flex:1"><b>${esc(lieu.nom)}</b><div class="mut petit">${esc(TYPES[lieu.type]?.label)}${lieu.monde ? " · " + esc(lieu.monde) : ""} · ${res.reduce((a, m) => a + qteDans(m.id, lieu.id), 0)} objets</div></div></div>` : ""}
   <div class="mut petit">${res.length.toLocaleString("fr")} résultat${res.length > 1 ? "s" : ""}</div>`;
   if (!res.length) return html + `<div class="vide">${ui.lieu ? "Rien ici pour l'instant. Ouvre un objet du catalogue pour l'ajouter à un lieu." : "Aucun objet ne correspond."}</div>`;
-  let cur = null, n = 0;
-  const parts = [];
-  for (const m of res.slice(0, ui.limite)) {
+  // Regroupement par catégorie, chaque catégorie pouvant être pliée / dépliée
+  const groupes = [];
+  for (const m of res) {
     const k = `${m.zone} · ${m.categorie}`;
-    if (k !== cur) {
-      if (cur) parts.push(`</div>`);
-      const nb = res.filter((x) => x.zone === m.zone && x.categorie === m.categorie).length;
-      parts.push(`<h3 class="cat"><span>${esc(k)}</span><span class="mut">${nb}</span></h3><div class="liste">`); cur = k;
-    }
-    const q = ui.lieu && ui.lieu !== "_possede" ? qteDans(m.id, ui.lieu) : IDX.total.get(m.id) || 0;
-    parts.push(`<button class="objet" data-act="objet" data-id="${m.id}">
+    if (!groupes.length || groupes[groupes.length - 1].k !== k) groupes.push({ k, items: [] });
+    groupes[groupes.length - 1].items.push(m);
+  }
+  const filtreActif = !!(ui.q || ui.lieu || ui.categorie);
+  const plis = filtreActif ? ui.ouvertFiltre : ui.ouvert;
+  const ouvert = (k) => (plis.has(k) ? plis.get(k) : filtreActif || groupes.length === 1);
+  const qte = (m) => (ui.lieu && ui.lieu !== "_possede" ? qteDans(m.id, ui.lieu) : IDX.total.get(m.id) || 0);
+  html += `<div class="rangee" style="margin:6px 0 2px"><button class="btn petit" data-act="plier-tout" data-v="1">Tout déplier</button><button class="btn petit" data-act="plier-tout" data-v="0">Tout replier</button></div>`;
+  let n = 0;
+  const parts = [];
+  for (const g of groupes) {
+    const o = ouvert(g.k);
+    const possedes = g.items.filter((m) => qte(m)).length;
+    parts.push(`<h3 class="cat"><button class="plier" data-act="plier" data-v="${esc(g.k)}" aria-expanded="${o}">
+      <span>${o ? "▾" : "▸"} ${esc(g.k)}</span><span class="mut">${possedes ? `<span class="badge ok">${possedes} possédé${possedes > 1 ? "s" : ""}</span> ` : ""}${g.items.length}</span></button></h3>`);
+    if (!o) continue;
+    parts.push(`<div class="liste">`);
+    for (const m of g.items) {
+      if (n >= ui.limite) break;
+      const q = qte(m);
+      parts.push(`<button class="objet" data-act="objet" data-id="${m.id}">
       ${ico(m.icone)}
       <span class="nom"><b>${esc(m.nom)}</b><span class="mut petit">${m.teignable ? "🎨 teignable" : esc(m.nomEn)}</span></span>
       <span class="badge ${q ? "ok" : ""}">${q || "–"}</span></button>`); n++;
+    }
+    parts.push(`</div>`);
+    if (n >= ui.limite) { parts.push(`<div class="vide"><button class="btn" data-act="plus">Afficher plus</button></div>`); break; }
   }
-  parts.push(`</div>`);
   html += parts.join("");
-  if (res.length > ui.limite) html += `<div class="vide"><button class="btn" data-act="plus">Afficher plus (${res.length - ui.limite} restants)</button></div>`;
   return html;
 }
 
@@ -398,6 +415,12 @@ async function action(e) {
       case "onglet": ui.onglet = t.dataset.v; ui.projet = null; ui.limite = 300; rendre(); scrollTo(0, 0); break;
       case "groupe": ui.groupe = t.dataset.v; ui.categorie = ""; ui.limite = 300; rendre(); break;
       case "plus": ui.limite += 300; rendre(); break;
+      case "plier": { const k = t.dataset.v; const etait = t.getAttribute("aria-expanded") === "true"; (ui.q || ui.lieu || ui.categorie ? ui.ouvertFiltre : ui.ouvert).set(k, !etait); sauverPlis(); rendre(); break; }
+      case "plier-tout": {
+        const plis = ui.q || ui.lieu || ui.categorie ? ui.ouvertFiltre : ui.ouvert;
+        for (const m of filtrer()) plis.set(`${m.zone} · ${m.categorie}`, t.dataset.v === "1");
+        sauverPlis(); rendre(); break;
+      }
       case "objet": ouvrirObjet(+id); break;
       case "fermer": $dlg.close(); break;
       case "qte": {
@@ -429,7 +452,7 @@ async function action(e) {
           ...(id ? {} : { cree: Date.now() }) } }]);
         $dlg.close(); toast(id ? "Lieu modifié ✓" : "Lieu créé ✓"); break;
       }
-      case "voir-lieu": ui.onglet = "catalogue"; ui.lieu = id; ui.zone = ui.groupe = ui.categorie = ui.q = ""; rendre(); break;
+      case "voir-lieu": ui.ouvertFiltre = new Map(); ui.onglet = "catalogue"; ui.lieu = id; ui.zone = ui.groupe = ui.categorie = ui.q = ""; rendre(); break;
       case "lieu-suppr": ouvrirSupprLieu(id); break;
       case "lieu-suppr-ok": {
         const mode = document.querySelector("input[name=s-mode]:checked")?.value || "supprimer";
@@ -517,6 +540,7 @@ async function action(e) {
 document.addEventListener("click", action);
 document.addEventListener("change", async (e) => {
   const t = e.target;
+  if (/^f-/.test(t.id)) ui.ouvertFiltre = new Map();
   if (t.id === "f-lieu") { ui.lieu = t.value; ui.limite = 300; rendre(); }
   else if (t.id === "f-zone") { ui.zone = t.value; ui.categorie = ""; rendre(); }
   else if (t.id === "f-cat") { ui.categorie = t.value; rendre(); }
@@ -541,7 +565,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id !== "q") return;
   clearTimeout(tq);
   tq = setTimeout(() => {
-    ui.q = e.target.value; ui.limite = 300; const pos = e.target.selectionStart; rendre();
+    ui.q = e.target.value; ui.limite = 300; ui.ouvertFiltre = new Map(); const pos = e.target.selectionStart; rendre();
     const n = document.getElementById("q"); n.focus(); n.setSelectionRange(pos, pos);
   }, 180);
 });
