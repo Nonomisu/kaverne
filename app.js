@@ -303,6 +303,12 @@ function vueProjet(id) {
   </div>
   ${p.rangeLe && p.lieuId ? `<p class="petit" style="margin:-4px 0 10px">✓ Rangé dans ${lieuEm(p.lieuId)} <b>${esc(lieuNom(p.lieuId))}</b> le ${new Date(p.rangeLe).toLocaleDateString("fr")}</p>` : ""}
   <p class="mut petit" style="margin:-4px 0 10px">${lien ? "« Ce qui manque » : meubles manquants et teintures nécessaires. " : ""}« Tout le projet » : tous les meubles et toutes leurs teintures ; tu coches dans Teamcraft ce que tu as déjà.</p>
+  ${[[lien, "ce qui manque"], [lienTeamcraftTout(p, T_PAR_ID), "tout le projet"]].filter(([u]) => u).map(([u, titre]) => {
+    const items = atob(u.split("/import/")[1]).split(";").map((x) => { const [id, , q] = x.split(","); return { id: +id, q: +q }; });
+    const nomItem = (id) => PAR_ID.get(id)?.nom || (TEINTURES.find((t) => t.itemId === id) ? "Teinture " + TEINTURES.find((t) => t.itemId === id).nom.toLowerCase() : `Objet n° ${id}`);
+    return `<details class="petit" style="margin:-4px 0 8px"><summary class="mut" style="cursor:pointer">Voir ce qui est envoyé pour « ${titre} » (${items.length} objets différents, ${items.reduce((x, i) => x + i.q, 0)} au total)</summary>
+      <div style="columns:2 180px;margin-top:6px">${items.map((i) => `<div>${esc(nomItem(i.id))} ×${i.q}</div>`).join("")}</div></details>`;
+  }).join("")}
   ${p.ignores?.length ? `<div class="mut petit" style="margin-bottom:8px">Ignoré à l'import : ${p.ignores.map(esc).join(", ")}</div>` : ""}
   ${filtre === "retirer" ? "" : `<div class="lignes">${rows.map((r) => {
     const m = PAR_ID.get(r.objetId);
