@@ -207,7 +207,7 @@ function vueLieux() {
     const st = DATA.stock.filter((s) => s.lieuId === l.id && s.quantite > 0);
     const tot = st.reduce((a, s) => a + s.quantite, 0);
     return `<div class="carte lieu"><span class="em">${TYPES[l.type]?.em ?? "📦"}</span>
-      <div style="flex:1;min-width:180px"><b>${esc(l.nom)}</b>
+      <div style="flex:1;min-width:180px"><b>${esc(l.nom)}</b>${l.protege ? ` <span class="badge part" title="Housing à conserver">🔒 à conserver</span>` : ""}
         <div class="mut petit">${esc(TYPES[l.type]?.label ?? "")}${l.monde ? " · " + esc(l.monde) : ""}${l.notes ? " · " + esc(l.notes) : ""}</div>
         <div class="petit">${tot} objet${tot > 1 ? "s" : ""} · ${new Set(st.map((s) => s.objetId)).size} différent${st.length > 1 ? "s" : ""}</div></div>
       <div class="rangee"><button class="btn petit" data-act="voir-lieu" data-id="${l.id}">Contenu</button>
@@ -223,6 +223,7 @@ function ouvrirLieu(id) {
     <label>Nom</label><input type="text" id="l-nom" value="${esc(l.nom)}" placeholder="ex. Maison de la Lavandière">
     <label>Monde / adresse (facultatif)</label><input type="text" id="l-monde" value="${esc(l.monde)}" placeholder="ex. Moogle · Lavandière, secteur 12, n° 34">
     <label>Notes (facultatif)</label><input type="text" id="l-notes" value="${esc(l.notes)}" placeholder="ex. servant d'Eoor">
+    <label style="color:var(--txt);display:flex;gap:8px;align-items:flex-start;margin-top:4px"><input type="checkbox" id="l-protege" ${l.protege ? "checked" : ""} style="width:20px;height:20px;flex:none"> <span>🔒 <b>Housing à conserver</b><br><span class="mut petit">Ses meubles ne sont pas proposés dans les projets et le rangement automatique n'y touche pas. Ils restent visibles dans le catalogue.</span></span></label>
     <div class="rangee"><button class="btn prim" data-act="lieu-ok" data-id="${id || ""}">Enregistrer</button><button class="btn" data-act="fermer">Annuler</button></div></div>`;
   $dlg.showModal();
 }
@@ -250,7 +251,11 @@ function contexte() {
   for (const t of TEINTURES) if (t.id) { teinteParNom.set(norm(t.nom), t.id); teinteParCouleur.set(t.couleur.toLowerCase(), t.id); }
   return (CTX = { noms: NOMS, parId: PAR_ID, teinteParNom, teinteParCouleur });
 }
-const comparaison = (p) => comparer(p, DATA.stock);
+const protege = (lid) => !!DATA.lieux.find((l) => l.id === lid)?.protege;
+const lieuxProjet = () => triLieux().filter((l) => !l.protege);
+// Stock utilisable par un projet : tout sauf les lieux « housing à conserver » (hors lieu du projet lui-même)
+const stockPour = (p) => DATA.stock.filter((s) => !protege(s.lieuId) || s.lieuId === p.lieuId);
+const comparaison = (p) => comparer(p, stockPour(p));
 function vueProjets() {
   if (ui.projet) return vueProjet(ui.projet);
   const pr = [...DATA.projets].sort((a, b) => (b.cree || 0) - (a.cree || 0));
@@ -274,7 +279,7 @@ function vueProjet(id) {
     r.recupere = r.aRecuperer && !!recup[r.cle];
   }
   const nbRecup = toutes.filter((r) => r.aRecuperer).length, nbFait = toutes.filter((r) => r.recupere).length;
-  const retirer = aRetirer(p, DATA.stock, p.lieuId);
+  const retirer = protege(p.lieuId) ? [] : aRetirer(p, DATA.stock, p.lieuId);
   const retires = p.retires || {};
   const nbRetirer = retirer.length, nbRetire = retirer.filter((r) => retires[r.id]).length;
   const filtre = ui.filtreProjet || "tout";
@@ -286,13 +291,14 @@ function vueProjet(id) {
   return `<div class="rangee"><button class="btn petit" data-act="projets">← Projets</button></div>
   <h2 style="margin-top:12px">${esc(p.nom)}</h2>
   <div class="rangee" style="margin-bottom:8px"><span class="mut petit">Lieu du projet</span>
-    <select data-act="projet-lieu" data-id="${p.id}" style="width:auto;flex:1;max-width:320px"><option value="">Aucun</option>${triLieux().map((l) => `<option value="${l.id}" ${l.id === p.lieuId ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select></div>
+    <select data-act="projet-lieu" data-id="${p.id}" style="width:auto;flex:1;max-width:320px"><option value="">Aucun</option>${triLieux().filter((l) => !l.protege || l.id === p.lieuId).map((l) => `<option value="${l.id}" ${l.id === p.lieuId ? "selected" : ""}>${l.protege ? "🔒" : TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select></div>
+  ${p.lieuId && protege(p.lieuId) ? `<p class="petit" style="color:var(--orange)">🔒 Ce lieu est marqué « housing à conserver » : le rangement et la liste des objets à retirer sont désactivés. Retire ce marquage dans l'onglet Lieux, ou choisis un autre lieu.</p>` : ""}
   <div class="resume"><div><b>${st.besoin}</b><span class="mut petit">nécessaires</span></div><div><b style="color:var(--vert)">${st.ok}</b><span class="mut petit">prêts</span></div>${st.teindre ? `<div><b style="color:var(--bleu)">${st.teindre}</b><span class="mut petit">à teindre</span></div>` : ""}<div><b style="color:${st.manque ? "var(--rouge)" : "var(--vert)"}">${st.manque}</b><span class="mut petit">manquants</span></div>${nbRecup ? `<div><b style="color:var(--or2)">${nbFait}/${nbRecup}</b><span class="mut petit">récupérés</span></div>` : ""}</div>
   <div class="rangee" style="margin-bottom:10px">
     ${[["tout", "Tout"], ["recup", `À récupérer (${nbRecup - nbFait})`], ["manque", "Manquants / à teindre"], ...(nbRetirer ? [["retirer", `À retirer (${nbRetirer - nbRetire})`]] : [])].map(([v, l]) => `<button class="chip ${filtre === v ? "actif" : ""}" data-act="filtre-projet" data-v="${v}">${l}</button>`).join("")}
     ${lien ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${lien}">Envoyer ce qui manque vers Teamcraft ↗</a>` : ""}
     <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${lienTeamcraftTout(p, T_PAR_ID)}">Envoyer tout le projet ↗</a>
-    <button class="btn" data-act="ranger" data-id="${p.id}">📦 ${p.lieuId ? `Ranger dans ${esc(lieuNom(p.lieuId))}…` : "Ranger dans un lieu…"}</button>
+    ${protege(p.lieuId) ? "" : `<button class="btn" data-act="ranger" data-id="${p.id}">📦 ${p.lieuId ? `Ranger dans ${esc(lieuNom(p.lieuId))}…` : "Ranger dans un lieu…"}</button>`}
     <button class="btn petit danger" data-act="projet-suppr" data-id="${p.id}" style="margin-left:auto">Supprimer le projet</button>
   </div>
   ${p.rangeLe && p.lieuId ? `<p class="petit" style="margin:-4px 0 10px">✓ Rangé dans ${lieuEm(p.lieuId)} <b>${esc(lieuNom(p.lieuId))}</b> le ${new Date(p.rangeLe).toLocaleDateString("fr")}</p>` : ""}
@@ -312,7 +318,10 @@ function vueProjet(id) {
           <span class="badge ${r.etat}">${badge}</span>
           ${r.aTeindre && r.manque ? `<span class="badge teindre">${r.aTeindre} à teindre</span>` : ""}
         </div>
-        <div class="petit">${Object.entries(r.ou).map(([lid, q]) => `<span class="ou">${lieuEm(lid)} ${esc(lieuNom(lid))} ×${q}${lid === p.lieuId ? " (sur place)" : ""}</span>`).join("") || `<span class="mut">Rangé nulle part</span>`}</div>
+        <div class="petit">${Object.entries(r.ou).map(([lid, q]) => `<span class="ou">${lieuEm(lid)} ${esc(lieuNom(lid))} ×${q}${lid === p.lieuId ? " (sur place)" : ""}</span>`).join("") || `<span class="mut">Rangé nulle part</span>`}${(() => {
+          const qp = DATA.stock.filter((s) => s.objetId === r.objetId && s.lieuId !== p.lieuId && s.quantite > 0 && protege(s.lieuId)).reduce((x, s) => x + s.quantite, 0);
+          return qp ? ` <span class="mut">· 🔒 ${qp} dans un housing à conserver</span>` : "";
+        })()}</div>
         ${r.aRecuperer ? `<label class="recup"><input type="checkbox" data-act="recup" data-p="${p.id}" data-k="${r.cle}" ${r.recupere ? "checked" : ""}> ${r.recupere ? "Récupéré ✓" : "Récupéré ?"}</label>` : ""}
       </div></div>`;
   }).join("")}
@@ -333,21 +342,22 @@ function vueProjet(id) {
 function ouvrirRanger(pid) {
   const p = DATA.projets.find((x) => x.id === pid); if (!p) return;
   if (!DATA.lieux.length) { toast("Crée d'abord un lieu dans l'onglet « Lieux »"); return; }
-  const dest = document.getElementById("r-lieu")?.value || p.lieuId || triLieux()[0].id;
+  if (!lieuxProjet().length) { toast("Tous tes lieux sont en « housing à conserver »"); return; }
+  const dest = document.getElementById("r-lieu")?.value || (p.lieuId && !protege(p.lieuId) ? p.lieuId : lieuxProjet()[0].id);
   const ajout = document.getElementById("r-ajout") ? document.getElementById("r-ajout").checked : true;
   const nbRet = aRetirer(p, DATA.stock, dest).reduce((x, r) => x + r.quantite, 0);
   const selRet = document.getElementById("r-retrait");
   const versRet = selRet ? selRet.value : (p.retraitVers || "");
-  const { bilan } = planRangement(p, DATA.stock, dest, ajout, versRet || null);
+  const { bilan } = planRangement(p, stockPour({ lieuId: dest }), dest, ajout, versRet || null);
   const total = p.lignes.reduce((a, l) => a + l.quantite, 0);
   const ligne = (n, txt, coul) => n ? `<div class="ligne"><b style="min-width:34px;color:${coul}">${n}</b><span>${txt}</span></div>` : "";
   $dlgc.innerHTML = `<h2>Ranger « ${esc(p.nom)} »</h2>
     <p class="mut petit">Une fois les meubles posés dans le jeu, l'appli met ton stock à jour : les ${total} meubles du projet se retrouvent dans le lieu choisi, avec leur teinture.</p>
     <div class="form"><label>Lieu où les meubles sont posés${p.lieuId ? "" : " (il deviendra le lieu du projet)"}</label>
-      <select id="r-lieu" data-act="r-maj">${triLieux().map((l) => `<option value="${l.id}" ${l.id === dest ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>
+      <select id="r-lieu" data-act="r-maj">${lieuxProjet().map((l) => `<option value="${l.id}" ${l.id === dest ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>
       <label class="petit" style="color:var(--txt)"><input type="checkbox" id="r-ajout" data-act="r-maj" ${ajout ? "checked" : ""}> Ajouter aussi les meubles qui manquaient (achetés ou fabriqués depuis)</label>
       ${nbRet ? `<label>${nbRet} objet${nbRet > 1 ? "s" : ""} de ce lieu ne font pas partie du projet. Les déplacer vers :</label>
-      <select id="r-retrait" data-act="r-maj"><option value="">Ne pas les déplacer (laisser dans le lieu)</option>${triLieux().filter((l) => l.id !== dest).map((l) => `<option value="${l.id}" ${l.id === versRet ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>` : ""}
+      <select id="r-retrait" data-act="r-maj"><option value="">Ne pas les déplacer (laisser dans le lieu)</option>${lieuxProjet().filter((l) => l.id !== dest).map((l) => `<option value="${l.id}" ${l.id === versRet ? "selected" : ""}>${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>` : ""}
     </div>
     <div class="lignes" style="margin-top:12px">
       ${ligne(bilan.surPlace, "déjà sur place, rien à changer", "var(--vert)")}
@@ -371,7 +381,7 @@ function ouvrirImport(lieuId = null) {
     <label><input type="radio" name="i-mode" value="ajouter" checked> Ajouter au contenu actuel</label>
     <label><input type="radio" name="i-mode" value="remplacer"> Remplacer tout le contenu actuel du lieu</label>
     <input type="hidden" id="i-nom"><input type="hidden" id="i-lieu" value="${lieuId}">` : `<label>Nom du projet</label><input type="text" id="i-nom" placeholder="ex. Appartement de Khubunjin">
-    <label>Lieu du projet</label><select id="i-lieu"><option value="">Aucun pour l'instant</option>${triLieux().map((l) => `<option value="${l.id}">${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>`}
+    <label>Lieu du projet</label><select id="i-lieu"><option value="">Aucun pour l'instant</option>${lieuxProjet().map((l) => `<option value="${l.id}">${TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select>`}
     <label>Liste : glisse un fichier ici, colle le texte, ou <label for="i-fichier" style="color:var(--or2);text-decoration:underline;cursor:pointer">choisis un fichier</label></label>
     <input type="file" id="i-fichier" accept=".txt,.json,.csv,text/plain,application/json" style="display:none">
     <textarea id="i-texte" placeholder="Aqueduc en acajou (Teinture marron écorce): 8&#10;Cloison royale: 2&#10;2x Armoire uldienne"></textarea>
@@ -470,6 +480,7 @@ async function action(e) {
         await ecrire([{ op: id ? "update" : "set", col: "lieux", id: id || nouvelId(), data: {
           type: document.getElementById("l-type").value, nom,
           monde: document.getElementById("l-monde").value.trim(), notes: document.getElementById("l-notes").value.trim(),
+          protege: document.getElementById("l-protege").checked,
           ...(id ? {} : { cree: Date.now() }) } }]);
         $dlg.close(); toast(id ? "Lieu modifié ✓" : "Lieu créé ✓"); break;
       }
@@ -538,7 +549,7 @@ async function action(e) {
         const p = DATA.projets.find((x) => x.id === id);
         const dest = document.getElementById("r-lieu").value;
         const vers = document.getElementById("r-retrait")?.value || null;
-        const { ops, bilan } = planRangement(p, DATA.stock, dest, document.getElementById("r-ajout").checked, vers);
+        const { ops, bilan } = planRangement(p, stockPour({ lieuId: dest }), dest, document.getElementById("r-ajout").checked, vers);
         ops.push({ op: "update", col: "projets", id, data: { lieuId: dest, rangeLe: Date.now(), retraitVers: vers || null, ...(vers ? { retires: {} } : {}) } });
         await ecrire(ops); $dlg.close();
         toast(`Rangé ✓ ${bilan.deplaces + bilan.teints + bilan.ajoutes} meubles mis à jour`); break;
