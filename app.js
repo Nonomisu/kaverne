@@ -255,7 +255,16 @@ const protege = (lid) => !!DATA.lieux.find((l) => l.id === lid)?.protege;
 const lieuxProjet = () => triLieux().filter((l) => !l.protege);
 // Stock utilisable par un projet : tout sauf les lieux « housing à conserver » (hors lieu du projet lui-même)
 const stockPour = (p) => DATA.stock.filter((s) => !protege(s.lieuId) || s.lieuId === p.lieuId);
-const comparaison = (p) => comparer(p, stockPour(p));
+// Comparaison au stock, en tenant compte des meubles manquants déjà obtenus (achetés, fabriqués…)
+const comparaison = (p) => comparer(p, stockPour(p)).map((r) => {
+  r.cle = `${r.objetId}_${r.teinture || 0}`;
+  r.manqueInitial = r.manque;
+  r.obtenu = Math.min((p.obtenus || {})[r.cle] || 0, r.manque);
+  r.manque -= r.obtenu;
+  if (r.manqueInitial && !r.manque) r.etat = "obtenu";
+  else if (r.obtenu && r.etat === "non") r.etat = "part";
+  return r;
+});
 function vueProjets() {
   if (ui.projet) return vueProjet(ui.projet);
   const pr = [...DATA.projets].sort((a, b) => (b.cree || 0) - (a.cree || 0));
@@ -285,7 +294,7 @@ function vueProjet(id) {
   const filtre = ui.filtreProjet || "tout";
   let rows = filtre === "recup" ? toutes.filter((r) => r.aRecuperer && !r.recupere)
     : filtre === "manque" ? toutes.filter((r) => r.manque || r.aTeindre) : toutes;
-  const ordre = { non: 0, part: 1, teindre: 2, ok: 3 };
+  const ordre = { non: 0, part: 1, teindre: 2, obtenu: 3, ok: 4 };
   rows = [...rows].sort((a, b) => ordre[a.etat] - ordre[b.etat] || (PAR_ID.get(a.objetId)?.nom || "").localeCompare(PAR_ID.get(b.objetId)?.nom || "", "fr"));
   const lien = lienTeamcraft(toutes, T_PAR_ID);
   return `<div class="rangee"><button class="btn petit" data-act="projets">← Projets</button></div>
@@ -293,7 +302,7 @@ function vueProjet(id) {
   <div class="rangee" style="margin-bottom:8px"><span class="mut petit">Lieu du projet</span>
     <select data-act="projet-lieu" data-id="${p.id}" style="width:auto;flex:1;max-width:320px"><option value="">Aucun</option>${triLieux().filter((l) => !l.protege || l.id === p.lieuId).map((l) => `<option value="${l.id}" ${l.id === p.lieuId ? "selected" : ""}>${l.protege ? "🔒" : TYPES[l.type]?.em} ${esc(l.nom)}</option>`).join("")}</select></div>
   ${p.lieuId && protege(p.lieuId) ? `<p class="petit" style="color:var(--orange)">🔒 Ce lieu est marqué « housing à conserver » : le rangement et la liste des objets à retirer sont désactivés. Retire ce marquage dans l'onglet Lieux, ou choisis un autre lieu.</p>` : ""}
-  <div class="resume"><div><b>${st.besoin}</b><span class="mut petit">nécessaires</span></div><div><b style="color:var(--vert)">${st.ok}</b><span class="mut petit">prêts</span></div>${st.teindre ? `<div><b style="color:var(--bleu)">${st.teindre}</b><span class="mut petit">à teindre</span></div>` : ""}<div><b style="color:${st.manque ? "var(--rouge)" : "var(--vert)"}">${st.manque}</b><span class="mut petit">manquants</span></div>${nbRecup ? `<div><b style="color:var(--or2)">${nbFait}/${nbRecup}</b><span class="mut petit">récupérés</span></div>` : ""}</div>
+  <div class="resume"><div><b>${st.besoin}</b><span class="mut petit">nécessaires</span></div><div><b style="color:var(--vert)">${st.ok}</b><span class="mut petit">prêts</span></div>${st.teindre ? `<div><b style="color:var(--bleu)">${st.teindre}</b><span class="mut petit">à teindre</span></div>` : ""}<div><b style="color:${st.manque ? "var(--rouge)" : "var(--vert)"}">${st.manque}</b><span class="mut petit">manquants</span></div>${toutes.some((r) => r.obtenu) ? `<div><b style="color:#6fd0c0">${toutes.reduce((x, r) => x + r.obtenu, 0)}</b><span class="mut petit">obtenus</span></div>` : ""}${nbRecup ? `<div><b style="color:var(--or2)">${nbFait}/${nbRecup}</b><span class="mut petit">récupérés</span></div>` : ""}</div>
   <div class="rangee" style="margin-bottom:10px">
     ${[["tout", "Tout"], ["recup", `À récupérer (${nbRecup - nbFait})`], ["manque", "Manquants / à teindre"], ...(nbRetirer ? [["retirer", `À retirer (${nbRetirer - nbRetire})`]] : [])].map(([v, l]) => `<button class="chip ${filtre === v ? "actif" : ""}" data-act="filtre-projet" data-v="${v}">${l}</button>`).join("")}
     ${lien ? `<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="${lien}">Envoyer ce qui manque vers Teamcraft ↗</a>` : ""}
@@ -312,7 +321,7 @@ function vueProjet(id) {
   ${p.ignores?.length ? `<div class="mut petit" style="margin-bottom:8px">Ignoré à l'import : ${p.ignores.map(esc).join(", ")}</div>` : ""}
   ${filtre === "retirer" ? "" : `<div class="lignes">${rows.map((r) => {
     const m = PAR_ID.get(r.objetId);
-    const badge = r.etat === "ok" ? "complet ✓" : r.etat === "teindre" ? `${r.aTeindre} à teindre` : `manque ${r.manque}`;
+    const badge = r.etat === "ok" ? "complet ✓" : r.etat === "obtenu" ? "obtenu ✓" : r.etat === "teindre" ? `${r.aTeindre} à teindre` : `manque ${r.manque}`;
     return `<div class="pl ${r.etat}${r.recupere ? " fait" : ""}">
       ${ico(m?.icone)}
       <div class="pl-c">
@@ -324,6 +333,13 @@ function vueProjet(id) {
           <span class="badge ${r.etat}">${badge}</span>
           ${r.aTeindre && r.manque ? `<span class="badge teindre">${r.aTeindre} à teindre</span>` : ""}
         </div>
+        ${r.manqueInitial ? `<div class="obt">
+          <span class="mut">Obtenus</span>
+          <button data-act="obtenu" data-p="${p.id}" data-k="${r.cle}" data-d="-1" ${r.obtenu ? "" : "disabled"}>−</button>
+          <b>${r.obtenu}/${r.manqueInitial}</b>
+          <button data-act="obtenu" data-p="${p.id}" data-k="${r.cle}" data-d="1" ${r.obtenu < r.manqueInitial ? "" : "disabled"}>+</button>
+          <label class="recup" style="margin:0"><input type="checkbox" data-act="obtenu-tout" data-p="${p.id}" data-k="${r.cle}" data-n="${r.manqueInitial}" ${r.obtenu >= r.manqueInitial ? "checked" : ""}> Tout</label>
+        </div>` : ""}
         <div class="petit">${Object.entries(r.ou).map(([lid, q]) => `<span class="ou">${lieuEm(lid)} ${esc(lieuNom(lid))} ×${q}${lid === p.lieuId ? " (sur place)" : ""}</span>`).join("") || `<span class="mut">Rangé nulle part</span>`}${(() => {
           const qp = DATA.stock.filter((s) => s.objetId === r.objetId && s.lieuId !== p.lieuId && s.quantite > 0 && protege(s.lieuId)).reduce((x, s) => x + s.quantite, 0);
           return qp ? ` <span class="mut">· 🔒 ${qp} dans un housing à conserver</span>` : "";
@@ -550,13 +566,20 @@ async function action(e) {
         $dlg.close(); ui.projet = pid; ui.onglet = "projets"; rendre(); break;
       }
       case "ranger": ouvrirRanger(id); break;
+      case "obtenu": {
+        const p = DATA.projets.find((x) => x.id === t.dataset.p);
+        const obtenus = { ...(p.obtenus || {}) };
+        obtenus[t.dataset.k] = Math.max(0, (obtenus[t.dataset.k] || 0) + +t.dataset.d);
+        if (!obtenus[t.dataset.k]) delete obtenus[t.dataset.k];
+        await ecrire([{ op: "update", col: "projets", id: p.id, data: { obtenus } }]); break;
+      }
       case "filtre-projet": ui.filtreProjet = t.dataset.v; rendre(); break;
       case "ranger-ok": {
         const p = DATA.projets.find((x) => x.id === id);
         const dest = document.getElementById("r-lieu").value;
         const vers = document.getElementById("r-retrait")?.value || null;
         const { ops, bilan } = planRangement(p, stockPour({ lieuId: dest }), dest, document.getElementById("r-ajout").checked, vers);
-        ops.push({ op: "update", col: "projets", id, data: { lieuId: dest, rangeLe: Date.now(), retraitVers: vers || null, ...(vers ? { retires: {} } : {}) } });
+        ops.push({ op: "update", col: "projets", id, data: { obtenus: {}, lieuId: dest, rangeLe: Date.now(), retraitVers: vers || null, ...(vers ? { retires: {} } : {}) } });
         await ecrire(ops); $dlg.close();
         toast(`Rangé ✓ ${bilan.deplaces + bilan.teints + bilan.ajoutes} meubles mis à jour`); break;
       }
@@ -583,6 +606,12 @@ document.addEventListener("change", async (e) => {
   if (t.id === "f-lieu") { ui.lieu = t.value; ui.limite = 300; rendre(); }
   else if (t.id === "f-zone") { ui.zone = t.value; ui.categorie = ""; rendre(); }
   else if (t.id === "f-cat") { ui.categorie = t.value; rendre(); }
+  else if (t.dataset.act === "obtenu-tout") {
+    const p = DATA.projets.find((x) => x.id === t.dataset.p);
+    const obtenus = { ...(p.obtenus || {}) };
+    if (t.checked) obtenus[t.dataset.k] = +t.dataset.n; else delete obtenus[t.dataset.k];
+    await ecrire([{ op: "update", col: "projets", id: p.id, data: { obtenus } }]);
+  }
   else if (t.dataset.act === "retire") {
     const p = DATA.projets.find((x) => x.id === t.dataset.p);
     const retires = { ...(p.retires || {}) };

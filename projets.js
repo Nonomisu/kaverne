@@ -129,7 +129,8 @@ export function lienTeamcraft(lignes, teintures) {
   const add = (id, q) => { if (id && q > 0) items.set(id, (items.get(id) || 0) + q); };
   for (const x of lignes) {
     add(x.objetId, x.manque);
-    if (x.teinture) add(teintures.get(x.teinture)?.itemId, x.manque + x.aTeindre);
+    // les meubles obtenus depuis restent à teindre : on garde leur teinture dans la liste
+    if (x.teinture) add(teintures.get(x.teinture)?.itemId, (x.manqueInitial ?? x.manque) + x.aTeindre);
   }
   const s = [...items].map(([id, q]) => `${id},null,${q}`).join(";");
   return s ? "https://ffxivteamcraft.com/import/" + btoa(s) : "";
