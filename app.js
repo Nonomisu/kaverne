@@ -167,7 +167,8 @@ function ouvrirObjet(id) {
     <div class="resume"><div><b>${total}</b><span class="mut petit">au total</span></div><div><b>${new Set(lignes.map((l) => l.lieuId)).size}</b><span class="mut petit">lieu(x)</span></div></div>
     <div class="lignes">${lignes.length ? lignes.map((s) => `
       <div class="ligne">
-        <span style="flex:1;min-width:140px">${lieuEm(s.lieuId)} ${esc(lieuNom(s.lieuId))}${m.teignable ? `<br>${teinteHtml(s.teinture)}` : ""}</span>
+        <span style="flex:1;min-width:140px">${lieuEm(s.lieuId)} ${esc(lieuNom(s.lieuId))}${m.teignable || s.teinture ? `<br><span class="rangee" style="gap:6px;margin-top:3px">${s.teinture ? `<span class="pastille" style="background:${T_PAR_ID.get(s.teinture)?.couleur || "#000"}"></span>` : ""}
+          <select data-act="changer-teinte" data-id="${s.id}" title="Corriger la teinture" style="width:auto;padding:3px 6px;font-size:13px"><option value="0">Sans teinture</option>${TEINTURES.filter((t) => t.id).map((t) => `<option value="${t.id}" ${t.id === s.teinture ? "selected" : ""}>${esc(t.nom)}</option>`).join("")}</select></span>` : ""}</span>
         <span class="q"><button data-act="qte" data-id="${s.id}" data-d="-1">−</button><span>${s.quantite}</span><button data-act="qte" data-id="${s.id}" data-d="1">+</button></span>
         <button class="btn petit" data-act="deplacer" data-id="${s.id}">Déplacer</button>
       </div>`).join("") : `<div class="mut">Cet objet n'est rangé nulle part pour l'instant.</div>`}</div>
@@ -634,6 +635,14 @@ document.addEventListener("change", async (e) => {
   if (t.id === "f-lieu") { ui.lieu = t.value; ui.limite = 300; rendre(); }
   else if (t.id === "f-zone") { ui.zone = t.value; ui.categorie = ""; rendre(); }
   else if (t.id === "f-cat") { ui.categorie = t.value; rendre(); }
+  else if (t.dataset.act === "changer-teinte") {
+    const s = DATA.stock.find((x) => x.id === t.dataset.id); if (!s) return;
+    const te = +t.value; if (te === (s.teinture || 0)) return;
+    const nid = stockId(s.objetId, s.lieuId, te), ex = DATA.stock.find((x) => x.id === nid);
+    await ecrire([{ op: "delete", col: "stock", id: s.id },
+      { op: "set", col: "stock", id: nid, data: { objetId: s.objetId, lieuId: s.lieuId, teinture: te, quantite: (ex?.quantite || 0) + s.quantite } }]);
+    toast(te ? `Teinture changée : ${T_PAR_ID.get(te)?.nom}` : "Teinture retirée");
+  }
   else if (t.dataset.act === "obtenu-tout") await majCompteur(t.dataset.p, "obtenus", t.dataset.o, t.checked ? +t.dataset.n : 0);
   else if (t.dataset.act === "retire") {
     const p = DATA.projets.find((x) => x.id === t.dataset.p);
