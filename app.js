@@ -256,15 +256,37 @@ const lieuxProjet = () => triLieux().filter((l) => !l.protege);
 // Stock utilisable par un projet : tout sauf les lieux « housing à conserver » (hors lieu du projet lui-même)
 const stockPour = (p) => DATA.stock.filter((s) => !protege(s.lieuId) || s.lieuId === p.lieuId);
 // Comparaison au stock, en tenant compte des meubles manquants déjà obtenus (achetés, fabriqués…)
-const comparaison = (p) => comparer(p, stockPour(p)).map((r) => {
-  r.cle = `${r.objetId}_${r.teinture || 0}`;
-  r.manqueInitial = r.manque;
-  r.obtenu = Math.min((p.obtenus || {})[r.cle] || 0, r.manque);
-  r.manque -= r.obtenu;
-  if (r.manqueInitial && !r.manque) r.etat = "obtenu";
-  else if (r.obtenu && r.etat === "non") r.etat = "part";
-  return r;
-});
+// Valeur d'un compteur par meuble (accepte aussi les anciennes clés « meuble_teinture »)
+const parMeuble = (obj, o) => Object.entries(obj || {}).filter(([k]) => k === String(o) || k.startsWith(o + "_")).reduce((x, [, v]) => x + (v === true ? 1 : +v || 0), 0);
+const comparaison = (p) => {
+  const lignes = comparer(p, stockPour(p));
+  const reste = new Map();
+  for (const r of lignes) {
+    if (!reste.has(r.objetId)) reste.set(r.objetId, parMeuble(p.obtenus, r.objetId));
+    r.manqueInitial = r.manque;
+    r.obtenu = Math.min(reste.get(r.objetId), r.manque);
+    reste.set(r.objetId, reste.get(r.objetId) - r.obtenu);
+    r.manque -= r.obtenu;
+    if (r.manqueInitial && !r.manque) r.etat = "obtenu";
+    else if (r.obtenu && r.etat === "non") r.etat = "part";
+  }
+  return lignes;
+};
+// Une ligne d'affichage par meuble, avec le détail de ses teintures
+function grouper(lignes) {
+  const g = new Map();
+  for (const r of lignes) {
+    if (!g.has(r.objetId)) g.set(r.objetId, { objetId: r.objetId, lignes: [], quantite: 0, exact: 0, aTeindre: 0, manque: 0, manqueInitial: 0, obtenu: 0, ou: r.ou });
+    const x = g.get(r.objetId);
+    x.lignes.push(r);
+    for (const k of ["quantite", "exact", "aTeindre", "manque", "manqueInitial", "obtenu"]) x[k] += r[k];
+  }
+  for (const x of g.values()) {
+    x.etat = x.manque ? (x.exact + x.aTeindre + x.obtenu ? "part" : "non") : x.aTeindre ? "teindre" : x.obtenu ? "obtenu" : "ok";
+    x.lignes.sort((a, b) => (a.teinture || 0) - (b.teinture || 0));
+  }
+  return [...g.values()];
+}
 function vueProjets() {
   if (ui.projet) return vueProjet(ui.projet);
   const pr = [...DATA.projets].sort((a, b) => (b.cree || 0) - (a.cree || 0));
@@ -280,20 +302,19 @@ function vueProjet(id) {
   const p = DATA.projets.find((x) => x.id === id); if (!p) { ui.projet = null; return vueProjets(); }
   const toutes = comparaison(p);
   const st = statistiques(toutes);
-  const recup = p.recup || {};
-  for (const r of toutes) {
-    r.cle = `${r.objetId}_${r.teinture || 0}`;
+  const groupes = grouper(toutes);
+  for (const r of groupes) {
     const ailleurs = Object.entries(r.ou).filter(([lid]) => lid !== p.lieuId).reduce((a, [, q]) => a + q, 0);
     r.aRecuperer = ailleurs > 0 && r.exact + r.aTeindre > 0;
-    r.recupere = r.aRecuperer && !!recup[r.cle];
+    r.recupere = r.aRecuperer && parMeuble(p.recup, r.objetId) > 0;
   }
-  const nbRecup = toutes.filter((r) => r.aRecuperer).length, nbFait = toutes.filter((r) => r.recupere).length;
+  const nbRecup = groupes.filter((r) => r.aRecuperer).length, nbFait = groupes.filter((r) => r.recupere).length;
   const retirer = protege(p.lieuId) ? [] : aRetirer(p, DATA.stock, p.lieuId);
   const retires = p.retires || {};
   const nbRetirer = retirer.length, nbRetire = retirer.filter((r) => retires[r.id]).length;
   const filtre = ui.filtreProjet || "tout";
-  let rows = filtre === "recup" ? toutes.filter((r) => r.aRecuperer && !r.recupere)
-    : filtre === "manque" ? toutes.filter((r) => r.manque || r.aTeindre) : toutes;
+  let rows = filtre === "recup" ? groupes.filter((r) => r.aRecuperer && !r.recupere)
+    : filtre === "manque" ? groupes.filter((r) => r.manque || r.aTeindre) : groupes;
   const ordre = { non: 0, part: 1, teindre: 2, obtenu: 3, ok: 4 };
   rows = [...rows].sort((a, b) => ordre[a.etat] - ordre[b.etat] || (PAR_ID.get(a.objetId)?.nom || "").localeCompare(PAR_ID.get(b.objetId)?.nom || "", "fr"));
   const lien = lienTeamcraft(toutes, T_PAR_ID);
@@ -319,6 +340,7 @@ function vueProjet(id) {
       <div style="columns:2 180px;margin-top:6px">${items.map((i) => `<div>${esc(nomItem(i.id))} ×${i.q}</div>`).join("")}</div></details>`;
   }).join("")}
   ${p.ignores?.length ? `<div class="mut petit" style="margin-bottom:8px">Ignoré à l'import : ${p.ignores.map(esc).join(", ")}</div>` : ""}
+  ${filtre === "retirer" ? "" : `<p class="tl-etat petit mut" style="margin:0 0 6px">Détail par teinture : <span class="v">✓</span> prêts · <span class="b">🎨</span> à teindre · <span class="t">⬇</span> obtenus · <span class="r">✗</span> manquants</p>`}
   ${filtre === "retirer" ? "" : `<div class="lignes">${rows.map((r) => {
     const m = PAR_ID.get(r.objetId);
     const badge = r.etat === "ok" ? "complet ✓" : r.etat === "obtenu" ? "obtenu ✓" : r.etat === "teindre" ? `${r.aTeindre} à teindre` : `manque ${r.manque}`;
@@ -326,25 +348,30 @@ function vueProjet(id) {
       ${ico(m?.icone)}
       <div class="pl-c">
         <a href="#" data-act="objet" data-id="${r.objetId}"><b>${esc(m?.nom ?? "Objet inconnu")}</b></a>
-        ${m?.teignable ? `<div>${teinteHtml(r.teinture)}</div>` : ""}
+        ${r.lignes.length > 1 || r.lignes[0].teinture ? `<div class="teintes">${r.lignes.map((l) => `<div class="tl">
+          <span class="tl-nom">${teinteHtml(l.teinture)}</span>
+          <input type="number" min="0" value="${l.quantite}" data-act="besoin" data-p="${p.id}" data-o="${l.objetId}" data-t="${l.teinture || 0}" title="Besoin">
+          <span class="tl-etat">${[l.exact ? `<span class="v">✓ ${l.exact}</span>` : "", l.aTeindre ? `<span class="b">🎨 ${l.aTeindre}</span>` : "", l.obtenu ? `<span class="t">⬇ ${l.obtenu}</span>` : "", l.manque ? `<span class="r">✗ ${l.manque}</span>` : ""].filter(Boolean).join(" ")}</span>
+        </div>`).join("")}</div>
+        <div class="rangee petit" style="margin:4px 0"><span class="mut">Besoin</span><b>${r.quantite}</b><span class="mut">Prêts</span><b>${r.exact}</b>` : `
         <div class="rangee petit" style="margin:4px 0">
-          <span class="mut">Besoin</span><input type="number" min="0" value="${r.quantite}" data-act="besoin" data-p="${p.id}" data-o="${r.objetId}" data-t="${r.teinture || 0}" style="width:58px;padding:3px 6px;text-align:center">
-          <span class="mut">Prêts</span><b>${r.exact}</b>
+          <span class="mut">Besoin</span><input type="number" min="0" value="${r.quantite}" data-act="besoin" data-p="${p.id}" data-o="${r.objetId}" data-t="0" style="width:58px;padding:3px 6px;text-align:center">
+          <span class="mut">Prêts</span><b>${r.exact}</b>`}
           <span class="badge ${r.etat}">${badge}</span>
           ${r.aTeindre && r.manque ? `<span class="badge teindre">${r.aTeindre} à teindre</span>` : ""}
         </div>
         ${r.manqueInitial ? `<div class="obt">
           <span class="mut">Obtenus</span>
-          <button data-act="obtenu" data-p="${p.id}" data-k="${r.cle}" data-d="-1" ${r.obtenu ? "" : "disabled"}>−</button>
+          <button data-act="obtenu" data-p="${p.id}" data-o="${r.objetId}" data-v="${r.obtenu - 1}" ${r.obtenu ? "" : "disabled"}>−</button>
           <b>${r.obtenu}/${r.manqueInitial}</b>
-          <button data-act="obtenu" data-p="${p.id}" data-k="${r.cle}" data-d="1" ${r.obtenu < r.manqueInitial ? "" : "disabled"}>+</button>
-          <label class="recup" style="margin:0"><input type="checkbox" data-act="obtenu-tout" data-p="${p.id}" data-k="${r.cle}" data-n="${r.manqueInitial}" ${r.obtenu >= r.manqueInitial ? "checked" : ""}> Tout</label>
+          <button data-act="obtenu" data-p="${p.id}" data-o="${r.objetId}" data-v="${r.obtenu + 1}" ${r.obtenu < r.manqueInitial ? "" : "disabled"}>+</button>
+          <label class="recup" style="margin:0"><input type="checkbox" data-act="obtenu-tout" data-p="${p.id}" data-o="${r.objetId}" data-n="${r.manqueInitial}" ${r.obtenu >= r.manqueInitial ? "checked" : ""}> Tout</label>
         </div>` : ""}
         <div class="petit">${Object.entries(r.ou).map(([lid, q]) => `<span class="ou">${lieuEm(lid)} ${esc(lieuNom(lid))} ×${q}${lid === p.lieuId ? " (sur place)" : ""}</span>`).join("") || `<span class="mut">Rangé nulle part</span>`}${(() => {
           const qp = DATA.stock.filter((s) => s.objetId === r.objetId && s.lieuId !== p.lieuId && s.quantite > 0 && protege(s.lieuId)).reduce((x, s) => x + s.quantite, 0);
           return qp ? ` <span class="mut">· 🔒 ${qp} dans un housing à conserver</span>` : "";
         })()}</div>
-        ${r.aRecuperer ? `<label class="recup"><input type="checkbox" data-act="recup" data-p="${p.id}" data-k="${r.cle}" ${r.recupere ? "checked" : ""}> ${r.recupere ? "Récupéré ✓" : "Récupéré ?"}</label>` : ""}
+        ${r.aRecuperer ? `<label class="recup"><input type="checkbox" data-act="recup" data-p="${p.id}" data-o="${r.objetId}" ${r.recupere ? "checked" : ""}> ${r.recupere ? "Récupéré ✓" : "Récupéré ?"}</label>` : ""}
       </div></div>`;
   }).join("")}
     ${rows.length ? "" : `<div class="vide carte">Tout est prêt 🎉</div>`}</div>`}
@@ -429,6 +456,13 @@ function rendreImport() {
     <div class="lignes">${r.inconnus.map((u, i) => `<div class="ligne"><span style="flex:1;min-width:120px">${esc(u.texte)} <span class="mut">×${u.quantite}</span></span>
       <input type="text" list="dl-noms" data-inc="${i}" placeholder="Objet correspondant…" style="flex:2;min-width:160px"></div>`).join("")}</div>` : ""}
     <button class="btn prim" data-act="import-ok" style="margin-top:8px">${IMPORT_LIEU ? "Ranger dans ce lieu" : "Créer le projet"}</button></div>`;
+}
+// Met à jour un compteur par meuble d'un projet (obtenus, récupérés), en remplaçant les anciennes clés par teinture
+async function majCompteur(pid, champ, objetId, valeur) {
+  const p = DATA.projets.find((x) => x.id === pid); if (!p) return;
+  const obj = Object.fromEntries(Object.entries(p[champ] || {}).filter(([k]) => k !== String(objetId) && !k.startsWith(objetId + "_")));
+  if (valeur) obj[objetId] = valeur;
+  await ecrire([{ op: "update", col: "projets", id: pid, data: { [champ]: obj } }]);
 }
 async function chargerFichier(f) {
   if (!f) return;
@@ -566,13 +600,7 @@ async function action(e) {
         $dlg.close(); ui.projet = pid; ui.onglet = "projets"; rendre(); break;
       }
       case "ranger": ouvrirRanger(id); break;
-      case "obtenu": {
-        const p = DATA.projets.find((x) => x.id === t.dataset.p);
-        const obtenus = { ...(p.obtenus || {}) };
-        obtenus[t.dataset.k] = Math.max(0, (obtenus[t.dataset.k] || 0) + +t.dataset.d);
-        if (!obtenus[t.dataset.k]) delete obtenus[t.dataset.k];
-        await ecrire([{ op: "update", col: "projets", id: p.id, data: { obtenus } }]); break;
-      }
+      case "obtenu": await majCompteur(t.dataset.p, "obtenus", t.dataset.o, Math.max(0, +t.dataset.v)); break;
       case "filtre-projet": ui.filtreProjet = t.dataset.v; rendre(); break;
       case "ranger-ok": {
         const p = DATA.projets.find((x) => x.id === id);
@@ -606,24 +634,14 @@ document.addEventListener("change", async (e) => {
   if (t.id === "f-lieu") { ui.lieu = t.value; ui.limite = 300; rendre(); }
   else if (t.id === "f-zone") { ui.zone = t.value; ui.categorie = ""; rendre(); }
   else if (t.id === "f-cat") { ui.categorie = t.value; rendre(); }
-  else if (t.dataset.act === "obtenu-tout") {
-    const p = DATA.projets.find((x) => x.id === t.dataset.p);
-    const obtenus = { ...(p.obtenus || {}) };
-    if (t.checked) obtenus[t.dataset.k] = +t.dataset.n; else delete obtenus[t.dataset.k];
-    await ecrire([{ op: "update", col: "projets", id: p.id, data: { obtenus } }]);
-  }
+  else if (t.dataset.act === "obtenu-tout") await majCompteur(t.dataset.p, "obtenus", t.dataset.o, t.checked ? +t.dataset.n : 0);
   else if (t.dataset.act === "retire") {
     const p = DATA.projets.find((x) => x.id === t.dataset.p);
     const retires = { ...(p.retires || {}) };
     if (t.checked) retires[t.dataset.k] = true; else delete retires[t.dataset.k];
     await ecrire([{ op: "update", col: "projets", id: p.id, data: { retires } }]);
   }
-  else if (t.dataset.act === "recup") {
-    const p = DATA.projets.find((x) => x.id === t.dataset.p);
-    const recup = { ...(p.recup || {}) };
-    if (t.checked) recup[t.dataset.k] = true; else delete recup[t.dataset.k];
-    await ecrire([{ op: "update", col: "projets", id: p.id, data: { recup } }]);
-  }
+  else if (t.dataset.act === "recup") await majCompteur(t.dataset.p, "recup", t.dataset.o, t.checked ? 1 : 0);
   else if (t.id === "i-amen") analyserImport();
   else if (t.dataset.act === "projet-lieu") await ecrire([{ op: "update", col: "projets", id: t.dataset.id, data: { lieuId: t.value || null } }]);
   else if (t.dataset.act === "r-maj") ouvrirRanger(document.querySelector("[data-act=ranger-ok]").dataset.id);
